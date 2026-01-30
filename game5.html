@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>A股大亨 STONKS-CN v2.0</title>
+    <style>
+        /* --- 全局样式 --- */
+        :root {
+            --bg-color: #0c0c0c;
+            --panel-bg: #1a1a1a;
+            --text-color: #dcdcdc;
+            --red-up: #fe3e3e;
+            --green-down: #2dc02d;
+            --highlight: #ffff00;
+            --cyan: #00ffff;
+            --border: #444;
+            --font-main: 'Courier New', 'Helvetica', sans-serif;
+        }
+
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background-color: #000;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: var(--font-main);
+            overflow: hidden;
+            color: var(--text-color);
+        }
+
+        /* 手机外壳 */
+        #game-boy {
+            width: 100%;
+            max-width: 414px;
+            height: 100%;
+            max-height: 896px;
+            background-color: var(--bg-color);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid #333;
+        }
+
+        /* CRT 扫描线 */
+        #game-boy::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            z-index: 999;
+            background-size: 100% 3px, 3px 100%;
+            pointer-events: none;
+        }
+
+        /* --- 顶部信息栏 --- */
+        header {
+            background: #000080;
+            padding: 10px 15px;
+            border-bottom: 2px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+        }
+        .header-left div:first-child { font-weight: bold; font-size: 15px; }
+        .index-val { color: var(--cyan); font-size: 12px; margin-top: 2px; }
+        .header-right { text-align: right; }
+        .cash-val { color: var(--highlight); font-size: 18px; font-weight: bold; letter-spacing: 0.5px; }
+        .asset-val { font-size: 11px; color: #aaa; }
+
+        /* --- 列表区域 --- */
+        #main-screen {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+            padding-bottom: 80px; /* 底部留白 */
+        }
+
+        .stock-item {
+            background: var(--panel-bg);
+            border: 1px solid #333;
+            border-left: 4px solid #555;
+            margin-bottom: 8px;
+            padding: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+        }
+        .stock-item:active { background: #252525; }
+        
+        .stock-name { font-size: 16px; color: #fff; font-weight: bold; }
+        .stock-code { font-size: 12px; color: #777; margin-top: 2px; }
+        .stock-price { font-size: 17px; font-weight: bold; text-align: right; }
+        .stock-pct { font-size: 12px; text-align: right; margin-top: 2px; }
+        .tag-holding { background: #333; color: var(--highlight); padding: 1px 4px; font-size: 10px; border-radius: 2px; margin-left: 5px; vertical-align: middle; border: 1px solid #666; }
+
+        .up { color: var(--red-up); }
+        .down { color: var(--green-down); }
+        .flat { color: #fff; }
+
+        /* --- 底部栏 --- */
+        footer {
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            background: #111;
+            border-top: 1px solid var(--border);
+            z-index: 100;
+        }
+        .news-bar {
+            background: #000;
+            color: var(--highlight);
+            padding: 6px 10px;
+            font-size: 12px;
+            border-bottom: 1px solid #333;
+            overflow: hidden;
+            white-space: nowrap;
+        }
+        .footer-btns {
+            display: flex;
+            padding: 10px;
+            gap: 10px;
+        }
+        button {
+            flex: 1;
+            background: #333;
+            color: #ddd;
+            border: 2px outset #555;
+            padding: 12px 0;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        button:active { border-style: inset; transform: translateY(1px); }
+        .btn-pos { background: #004466; border-color: #006699; }
+        .btn-next { background: #005500; border-color: #007700; color: #fff; }
+
+        /* --- 通用弹窗 --- */
+        .modal {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.9);
+            z-index: 200;
+            display: none;
+            flex-direction: column;
+            justify-content: center; /* 居中 */
+            align-items: center;
+            backdrop-filter: blur(3px);
+        }
+
+        /* 持仓弹窗内容 */
+        .modal-content-lg {
+            width: 95%;
+            height: 90%;
+            background: #151515;
+            border: 2px solid #555;
+            display: flex;
+            flex-direction: column;
+            padding: 15px;
+            box-shadow: 0 0 20px #000;
+        }
+
+        .table-header, .table-row {
+            display: grid;
+            grid-template-columns: 2fr 1.5fr 1.5fr 1.5fr;
+            padding: 8px 0;
+            border-bottom: 1px solid #333;
+            font-size: 12px;
+            align-items: center;
+        }
+        .table-header { color: #888; border-bottom: 2px solid #555; }
+        .table-row { color: #ccc; }
+        .profit-pos { color: var(--red-up); }
+        .profit-neg { color: var(--green-down); }
+
+        /* 股票详情弹窗 */
+        .detail-panel {
+            width: 95%;
+            background: #151515;
+            border: 2px solid var(--highlight);
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            max-height: 95%;
+            overflow-y: auto;
+        }
+        
+        .chart-box {
+            height: 180px;
+            background: #000;
+            border: 1px solid #333;
+            margin: 10px 0;
+            position: relative;
+        }
+        canvas { width: 100%; height: 100%; display: block; }
+
+        /* 交易控制区 */
+        .trade-tabs { display: flex; border-bottom: 1px solid #444; margin-bottom: 15px; }
+        .tab-btn {
+            flex: 1; padding: 10px; text-align: center; cursor: pointer;
+            background: #222; border: 1px solid #444; border-bottom: none;
+            color: #888;
+        }
+        .tab-btn.active { color: #fff; font-weight: bold; border-top: 3px solid var(--highlight); background: #151515; }
+        .tab-btn.active.buy { border-top-color: var(--red-up); }
+        .tab-btn.active.sell { border-top-color: var(--green-down); }
+
+        .slider-container { padding: 10px 0; }
+        input[type=range] { width: 100%; margin: 15px 0; accent-color: var(--highlight); }
+        
+        .trade-info-row { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+        .cost-preview { font-size: 16px; font-weight: bold; color: var(--highlight); text-align: right; }
+
+        .action-btn { width: 100%; padding: 15px; font-size: 18px; margin-top: 10px; border: none; font-weight: bold; color: white; }
+        .btn-buy-act { background: var(--red-up); box-shadow: 0 4px 0 #990000; }
+        .btn-buy-act:active { box-shadow: 0 0 0; transform: translateY(4px); }
+        .btn-sell-act { background: var(--green-down); color: black; box-shadow: 0 4px 0 #007700; }
+        .btn-sell-act:active { box-shadow: 0 0 0; transform: translateY(4px); }
+
+        .close-icon { position: absolute; top: 10px; right: 10px; padding: 5px 10px; background: #333; color: white; cursor: pointer; z-index: 10; font-size: 16px; border: 1px solid #555; }
+
+    </style>
+</head>
+<body>
+
+    <div id="game-boy">
+        <!-- 头部 -->
+        <header>
+            <div class="header-left">
+                <div>第 <span id="day-num">1</span> 天</div>
+                <div class="index-val">沪A: <span id="index-val">3000.00</span></div>
+            </div>
+            <div class="header-right">
+                <div class="cash-val">¥<span id="cash-display">100,000</span></div>
+                <div class="asset-val">总资产: <span id="total-asset-display">100,000</span></div>
+            </div>
+        </header>
+
+        <!-- 股票列表 -->
+        <div id="main-screen"></div>
+
+        <!-- 底部 -->
+        <footer>
+            <div class="news-bar" id="news-ticker" onclick="showNews()">>> 加载市场资讯中...</div>
+            <div class="footer-btns">
+                <button class="btn-pos" onclick="openPortfolio()">我的持仓</button>
+                <button class="btn-next" onclick="nextDay()">收盘结算</button>
+            </div>
+        </footer>
+
+        <!-- 1. 股票详情与交易弹窗 -->
+        <div id="modal-detail" class="modal">
+            <div class="detail-panel">
+                <div class="close-icon" onclick="closeModal('modal-detail')">✕</div>
+                
+                <!-- 头部信息 -->
+                <div style="display:flex; justify-content:space-between; align-items:flex-end;">
+                    <div style="font-size:20px; font-weight:bold;" id="d-name">--</div>
+                    <div style="font-size:24px;" id="d-price">0.00</div>
+                </div>
+                <div style="font-size:12px; color:#888; margin-bottom:5px;">
+                    <span id="d-code">000000</span> | 涨跌: <span id="d-change">0%</span>
+                </div>
+
+                <!-- K线图 -->
+                <div class="chart-box">
+                    <canvas id="kChart"></canvas>
+                </div>
+
+                <!-- 交易面板 -->
+                <div class="trade-tabs">
+                    <div id="tab-buy" class="tab-btn active buy" onclick="switchTradeMode('buy')">买入</div>
+                    <div id="tab-sell" class="tab-btn" onclick="switchTradeMode('sell')">卖出</div>
+                </div>
+
+                <div class="slider-container">
+                    <div class="trade-info-row">
+                        <span id="slider-label-left">可用: 0</span>
+                        <span id="slider-val-display" style="font-weight:bold; color:white;">0 股</span>
+                    </div>
+                    <!-- 滑动条 -->
+                    <input type="range" id="trade-slider" min="0" max="0" step="100" value="0" oninput="updateTradeCalc()">
+                    
+                    <div class="trade-info-row">
+                        <span id="trade-msg">交易金额:</span>
+                        <span class="cost-preview" id="trade-cost">¥0</span>
+                    </div>
+
+                    <!-- 操作按钮 -->
+                    <button id="btn-action" class="action-btn btn-buy-act" onclick="executeTrade()">确认买入</button>
+                    
+                    <div style="margin-top:10px; display:flex; gap:10px;">
+                        <button style="padding:8px; font-size:12px; background:#222;" onclick="setSliderRatio(0.25)">1/4仓</button>
+                        <button style="padding:8px; font-size:12px; background:#222;" onclick="setSliderRatio(0.5)">半仓</button>
+                        <button style="padding:8px; font-size:12px; background:#222;" onclick="setSliderRatio(1)">全仓</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. 持仓弹窗 -->
+        <div id="modal-portfolio" class="modal">
+            <div class="modal-content-lg">
+                <div style="display:flex; justify-content:space-between; margin-bottom:15px; border-bottom:1px solid #333; padding-bottom:10px;">
+                    <span style="font-size:18px; font-weight:bold;">我的持仓</span>
+                    <span style="cursor:pointer; padding:0 10px; background:#333;" onclick="closeModal('modal-portfolio')">关闭</span>
+                </div>
+                
+                <div class="table-header">
+                    <div>名称/代码</div>
+                    <div style="text-align:right">持仓/可用</div>
+                    <div style="text-align:right">现价/成本</div>
+                    <div style="text-align:right">盈亏</div>
+                </div>
+                
+                <div id="portfolio-list" style="overflow-y:auto; flex:1;">
+                    <!-- JS 填充 -->
+                </div>
+                
+                <div style="margin-top:10px; padding-top:10px; border-top:1px solid #444; text-align:right;">
+                     总市值: ¥<span id="port-market-val" style="color:var(--highlight)">0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. 新闻弹窗 -->
+        <div id="modal-news" class="modal" onclick="closeModal('modal-news')">
+            <div style="background:#e0e0e0; color:#000; padding:20px; width:80%; max-height:60%; overflow-y:auto; border:2px solid #fff;">
+                <h3 id="news-title-full" style="border-bottom:2px solid #000; padding-bottom:10px;"></h3>
+                <p id="news-body-full" style="font-size:15px; line-height:1.6;"></p>
+                <div style="text-align:center; margin-top:20px; color:#555; font-size:12px;">- 点击任意处关闭 -</div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- 游戏配置 ---
+        const CONFIG = {
+            initCash: 100000,
+            limit: 0.10 // 涨跌停限制
+        };
+
+        // --- 股票池 (扩充版) ---
+        const StockData = [
+            { id: '600519', name: '贵州妹台', price: 1500.00, type: 'white', volatility: 0.02 },
+            { id: '300750', name: '宁德大代', price: 180.00, type: 'tech', volatility: 0.05 },
+            { id: '601318', name: '中国安平', price: 42.00, type: 'finance', volatility: 0.03 },
+            { id: '000001', name: '平安银号', price: 11.50, type: 'finance', volatility: 0.02 },
+            { id: '002594', name: '比雅迪', price: 220.00, type: 'tech', volatility: 0.04 },
+            { id: '600030', name: '中信证卷', price: 20.00, type: 'finance', volatility: 0.05 }, // 牛市风向标
+            { id: '300059', name: '东方财路', price: 14.00, type: 'tech', volatility: 0.06 },
+            { id: '601857', name: '中国石油', price: 6.50, type: 'energy', volatility: 0.015 },
+            { id: '000858', name: '五粮液', price: 140.00, type: 'white', volatility: 0.025 },
+            { id: '601919', name: '中远海控', price: 10.00, type: 'cycle', volatility: 0.07 }, // 周期之王
+            { id: '002230', name: '科大迅飞', price: 45.00, type: 'tech', volatility: 0.06 },  // AI概念
+            { id: '600585', name: '海螺水尼', price: 25.00, type: 'infra', volatility: 0.02 },
+            { id: '603288', name: '海天味业', price: 38.00, type: 'consumer', volatility: 0.03 },
+            { id: '000002', name: '万科A', price: 9.00, type: 'realestate', volatility: 0.04 },
+            { id: '600888', name: '新疆海鲜', price: 4.00, type: 'junk', volatility: 0.10 },   // 妖股
+        ];
+
+        // --- 新闻库 ---
+        const NewsDB = [
+            { t: "央行全面降准", b: "央行决定下调金融机构存款准备金率0.5个百分点，释放长期资金约1万亿元。", effect: 1.5, type: 'all' },
+            { t: "美联储加息落地", b: "美联储宣布加息50个基点，美股大跌，全球资本市场承压。", effect: -1.2, type: 'all' },
+            { t: "人工智能大会召开", b: "全球人工智能开发者大会召开，AI产业链备受关注。", effect: 2.0, type: 'tech' },
+            { t: "房地产救市政策", b: "多地取消限购，降低首付比例，地产板块迎来反弹。", effect: 2.5, type: 'realestate' },
+            { t: "国际油价大涨", b: "受地缘政治影响，国际原油期货突破100美元大关。", effect: 2.0, type: 'energy' },
+            { t: "消费税改革传闻", b: "传闻高档白酒将加征消费税，白酒板块集体跳水。", effect: -2.5, type: 'white' },
+            { t: "券商合并传闻", b: "市场传闻头部券商将进行合并，打造航母级券商。", effect: 3.0, type: 'finance' },
+            { t: "集运价格暴跌", b: "全球航运需求疲软，集装箱运价指数连续下跌。", effect: -2.0, type: 'cycle' },
+            { t: "某公司财务造假", b: "某龙头企业被曝财务造假，面临退市风险，引发市场恐慌。", effect: -1.0, type: 'all' },
+            { t: "国家队入场护盘", b: "今日午后神秘资金大量买入ETF，大盘V型反转。", effect: 1.5, type: 'all' }
+        ];
+
+        // --- 全局状态 ---
+        let State = {
+            day: 1,
+            cash: CONFIG.initCash,
+            index: 3000,
+            holdings: {}, // { id: { total:0, sellable:0, cost:0 } }
+            currentNews: null
+        };
+        
+        let UI = {
+            curStockId: null,
+            tradeMode: 'buy' // 'buy' or 'sell'
+        };
+
+        // --- 初始化 ---
+        function init() {
+            // 生成历史数据
+            StockData.forEach(s => {
+                s.history = [];
+                s.prevPrice = s.price;
+                let p = s.price;
+                for(let i=0; i<40; i++) {
+                    s.history.unshift(p);
+                    p = p / (1 + (Math.random()-0.5)*0.05); // 倒推
+                }
+            });
+            pickNews();
+            updateAll();
+        }
+
+        // --- 核心逻辑：下一天 ---
+        function nextDay() {
+            State.day++;
+            pickNews();
+            
+            let marketSumPct = 0;
+
+            StockData.forEach(s => {
+                s.prevPrice = s.price;
+                s.history.push(s.price);
+                if(s.history.length > 60) s.history.shift();
+
+                // 波动计算
+                let change = (Math.random() - 0.5) * 2 * s.volatility;
+                
+                // 新闻影响
+                if(State.currentNews) {
+                    if(State.currentNews.type === 'all') change += State.currentNews.effect * 0.01;
+                    if(State.currentNews.type === s.type) change += State.currentNews.effect * 0.02;
+                }
+
+                // 涨跌停
+                if(change > CONFIG.limit) change = CONFIG.limit;
+                if(change < -CONFIG.limit) change = -CONFIG.limit;
+
+                s.price = s.price * (1 + change);
+                s.price = Math.max(0.1, Math.round(s.price * 100) / 100);
+
+                marketSumPct += change;
+            });
+
+            // 更新大盘
+            State.index = State.index * (1 + (marketSumPct / StockData.length));
+
+            // T+1 结算：total -> sellable
+            for(let k in State.holdings) {
+                State.holdings[k].sellable = State.holdings[k].total;
+            }
+
+            updateAll();
+        }
+
+        // --- 新闻系统 ---
+        function pickNews() {
+            State.currentNews = NewsDB[Math.floor(Math.random() * NewsDB.length)];
+            const ticker = document.getElementById('news-ticker');
+            ticker.innerText = `>> [T+${State.day}] ${State.currentNews.t}: ${State.currentNews.b}`;
+        }
+        function showNews() {
+            document.getElementById('news-title-full').innerText = State.currentNews.t;
+            document.getElementById('news-body-full').innerText = State.currentNews.b;
+            document.getElementById('modal-news').style.display = 'flex';
+        }
+
+        // --- UI 更新 ---
+        function updateAll() {
+            // 头部
+            document.getElementById('day-num').innerText = State.day;
+            document.getElementById('index-val').innerText = State.index.toFixed(2);
+            document.getElementById('index-val').className = (State.index >= 3000 ? 'index-val up' : 'index-val down');
+            document.getElementById('cash-display').innerText = Math.floor(State.cash).toLocaleString();
+
+            let stockAsset = 0;
+            for(let id in State.holdings) {
+                let h = State.holdings[id];
+                let s = StockData.find(x => x.id === id);
+                stockAsset += h.total * s.price;
+            }
+            document.getElementById('total-asset-display').innerText = Math.floor(State.cash + stockAsset).toLocaleString();
+
+            // 列表
+            const list = document.getElementById('main-screen');
+            list.innerHTML = '';
+            StockData.forEach(s => {
+                const diff = s.price - s.prevPrice;
+                const pct = (diff/s.prevPrice)*100;
+                const cls = diff >= 0 ? 'up' : 'down';
+                const sign = diff >= 0 ? '+' : '';
+                
+                let holdingTag = '';
+                if(State.holdings[s.id] && State.holdings[s.id].total > 0) {
+                    holdingTag = `<span class="tag-holding">持仓</span>`;
+                }
+
+                const div = document.createElement('div');
+                div.className = 'stock-item';
+                div.onclick = () => openDetail(s.id);
+                div.innerHTML = `
+                    <div>
+                        <div class="stock-name">${s.name}${holdingTag}</div>
+                        <div class="stock-code">${s.id}</div>
+                    </div>
+                    <div>
+                        <div class="stock-price ${cls}">${s.price.toFixed(2)}</div>
+                        <div class="stock-pct ${cls}">${sign}${pct.toFixed(2)}%</div>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+
+            // 如果弹窗开着，刷新数据
+            if(document.getElementById('modal-detail').style.display === 'flex') {
+                refreshTradeUI();
+            }
+        }
+
+        // --- 股票详情与交易 ---
+        function openDetail(id) {
+            UI.curStockId = id;
+            UI.tradeMode = 'buy'; // 默认买入
+            
+            const s = StockData.find(x => x.id === id);
+            
+            // 渲染详情头
+            document.getElementById('d-name').innerText = s.name;
+            document.getElementById('d-code').innerText = s.id;
+            
+            // 渲染K线
+            drawChart(s);
+            
+            // 打开弹窗
+            document.getElementById('modal-detail').style.display = 'flex';
+            
+            // 初始化交易界面
+            switchTradeMode('buy');
+        }
+
+        function switchTradeMode(mode) {
+            UI.tradeMode = mode;
+            const btnBuy = document.getElementById('tab-buy');
+            const btnSell = document.getElementById('tab-sell');
+            const actionBtn = document.getElementById('btn-action');
+
+            if(mode === 'buy') {
+                btnBuy.className = 'tab-btn active buy';
+                btnSell.className = 'tab-btn';
+                actionBtn.className = 'action-btn btn-buy-act';
+                actionBtn.innerText = '买入';
+            } else {
+                btnBuy.className = 'tab-btn';
+                btnSell.className = 'tab-btn active sell';
+                actionBtn.className = 'action-btn btn-sell-act';
+                actionBtn.innerText = '卖出';
+            }
+            refreshTradeUI();
+        }
+
+        function refreshTradeUI() {
+            if(!UI.curStockId) return;
+            const s = StockData.find(x => x.id === UI.curStockId);
+            const h = State.holdings[UI.curStockId] || { total:0, sellable:0, cost:0 };
+            
+            // 价格刷新
+            const diff = s.price - s.prevPrice;
+            const pct = (diff/s.prevPrice)*100;
+            const cls = diff >= 0 ? 'up' : 'down';
+            document.getElementById('d-price').innerText = s.price.toFixed(2);
+            document.getElementById('d-price').className = cls;
+            document.getElementById('d-change').innerText = pct.toFixed(2) + "%";
+            document.getElementById('d-change').className = cls;
+
+            // 滑动条最大值计算
+            const slider = document.getElementById('trade-slider');
+            let maxAmt = 0;
+            let labelText = '';
+
+            if(UI.tradeMode === 'buy') {
+                // 最多买多少手
+                maxAmt = Math.floor(State.cash / (s.price * 100)) * 100;
+                labelText = `可用资金: ¥${Math.floor(State.cash)}`;
+            } else {
+                maxAmt = h.sellable;
+                labelText = `可卖持仓: ${h.sellable}`;
+            }
+
+            document.getElementById('slider-label-left').innerText = labelText;
+            
+            slider.max = maxAmt;
+            if(parseInt(slider.value) > maxAmt) slider.value = maxAmt;
+            
+            updateTradeCalc();
+        }
+
+        function updateTradeCalc() {
+            const s = StockData.find(x => x.id === UI.curStockId);
+            const qty = parseInt(document.getElementById('trade-slider').value);
+            const cost = qty * s.price;
+            
+            document.getElementById('slider-val-display').innerText = qty + " 股";
+            document.getElementById('trade-cost').innerText = "¥" + cost.toFixed(2);
+        }
+
+        function setSliderRatio(ratio) {
+            const slider = document.getElementById('trade-slider');
+            const max = parseInt(slider.max);
+            let val = Math.floor((max * ratio) / 100) * 100; 
+            slider.value = val;
+            updateTradeCalc();
+        }
+
+        function executeTrade() {
+            const s = StockData.find(x => x.id === UI.curStockId);
+            const qty = parseInt(document.getElementById('trade-slider').value);
+
+            if(qty <= 0) {
+                alert("请选择数量！");
+                return;
+            }
+
+            if(UI.tradeMode === 'buy') {
+                const cost = qty * s.price;
+                if(State.cash >= cost) {
+                    State.cash -= cost;
+                    if(!State.holdings[s.id]) State.holdings[s.id] = { total:0, sellable:0, cost:0 };
+                    
+                    // 计算平均成本
+                    let h = State.holdings[s.id];
+                    let oldTotalCost = h.total * h.cost;
+                    h.total += qty;
+                    h.cost = (oldTotalCost + cost) / h.total; // 更新成本价
+                    
+                    alert(`买入成功！\n${s.name} ${qty}股`);
+                    document.getElementById('trade-slider').value = 0;
+                    refreshTradeUI();
+                    updateAll();
+                } else {
+                    alert("资金不足");
+                }
+            } else {
+                // Sell
+                let h = State.holdings[s.id];
+                if(h && h.sellable >= qty) {
+                    const gain = qty * s.price;
+                    State.cash += gain;
+                    h.total -= qty;
+                    h.sellable -= qty;
+                    
+                    // 卖出不影响剩余持仓的成本价，只影响总数量
+                    if(h.total === 0) h.cost = 0;
+
+                    alert(`卖出成功！\n获得资金 ¥${gain.toFixed(2)}`);
+                    document.getElementById('trade-slider').value = 0;
+                    refreshTradeUI();
+                    updateAll();
+                } else {
+                    alert("可用股份不足");
+                }
+            }
+        }
+
+        // --- 持仓列表 ---
+        function openPortfolio() {
+            const list = document.getElementById('portfolio-list');
+            list.innerHTML = '';
+            
+            let totalMarket = 0;
+            let hasStock = false;
+
+            for(let id in State.holdings) {
+                const h = State.holdings[id];
+                if(h.total > 0) {
+                    hasStock = true;
+                    const s = StockData.find(x => x.id === id);
+                    const marketVal = h.total * s.price;
+                    totalMarket += marketVal;
+
+                    // 盈亏计算
+                    const costVal = h.total * h.cost;
+                    const profit = marketVal - costVal;
+                    const profitPct = ((s.price - h.cost) / h.cost) * 100;
+                    const pCls = profit >= 0 ? 'profit-pos' : 'profit-neg';
+                    const pSign = profit >= 0 ? '+' : '';
+
+                    const row = document.createElement('div');
+                    row.className = 'table-row';
+                    row.innerHTML = `
+                        <div style="line-height:1.2">
+                            <span style="color:#fff; font-weight:bold;">${s.name}</span><br>
+                            <span style="color:#666">${id}</span>
+                        </div>
+                        <div style="text-align:right; line-height:1.2">
+                            <span style="color:#ddd">${h.total}</span><br>
+                            <span style="color:#highlight; font-size:10px">可卖:${h.sellable}</span>
+                        </div>
+                        <div style="text-align:right; line-height:1.2">
+                            <span style="color:#ddd">${s.price.toFixed(2)}</span><br>
+                            <span style="color:#666; font-size:10px">${h.cost.toFixed(2)}</span>
+                        </div>
+                        <div style="text-align:right; line-height:1.2" class="${pCls}">
+                            <span>${pSign}${profit.toFixed(0)}</span><br>
+                            <span style="font-size:10px">${pSign}${profitPct.toFixed(1)}%</span>
+                        </div>
+                    `;
+                    list.appendChild(row);
+                }
+            }
+
+            if(!hasStock) {
+                list.innerHTML = '<div style="text-align:center; color:#555; margin-top:50px;">- 空仓 -</div>';
+            }
+
+            document.getElementById('port-market-val').innerText = totalMarket.toLocaleString();
+            document.getElementById('modal-portfolio').style.display = 'flex';
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+
+        // --- 绘图 (简化复用版) ---
+        function drawChart(s) {
+            const cvs = document.getElementById('kChart');
+            const ctx = cvs.getContext('2d');
+            const dpr = window.devicePixelRatio || 1;
+            const rect = cvs.parentElement.getBoundingClientRect();
+            cvs.width = rect.width * dpr;
+            cvs.height = rect.height * dpr;
+            ctx.scale(dpr, dpr);
+
+            const W = rect.width, H = rect.height;
+            ctx.clearRect(0,0,W,H);
+            
+            const data = [...s.history, s.price];
+            const max = Math.max(...data)*1.02, min = Math.min(...data)*0.98;
+            const range = max - min;
+
+            // 网格
+            ctx.strokeStyle = '#222';
+            ctx.beginPath();
+            ctx.moveTo(0, H/2); ctx.lineTo(W, H/2);
+            ctx.stroke();
+
+            // 线
+            ctx.beginPath();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            data.forEach((p, i) => {
+                const x = (i/(data.length-1)) * W;
+                const y = H - ((p-min)/range)*H;
+                if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+            });
+            ctx.stroke();
+
+            // 现价虚线
+            const curY = H - ((s.price-min)/range)*H;
+            ctx.strokeStyle = s.price>=s.prevPrice ? 'var(--red-up)' : 'var(--green-down)';
+            ctx.setLineDash([4,4]);
+            ctx.beginPath(); ctx.moveTo(0,curY); ctx.lineTo(W,curY); ctx.stroke();
+        }
+
+        // START
+        init();
+
+    </script>
+</body>
+</html>
